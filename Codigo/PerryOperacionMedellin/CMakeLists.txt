@@ -69,6 +69,7 @@ qt_add_resources(PerryOperacionMedellin "imagenes_juego"
         imagenes/intro_doof.png
         imagenes/intro_doof_accion.png
         sonidos/intro_original.wav
+        videos/final_perry.mp4
         imagenes/casas_edificios.png
         imagenes/panorama_hacienda.png
         imagenes/entrada_hacienda.png

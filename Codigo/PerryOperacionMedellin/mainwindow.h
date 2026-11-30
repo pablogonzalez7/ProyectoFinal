@@ -9,6 +9,7 @@
 #include <QMediaPlayer>
 #include <QList>
 #include <QPixmap>
+#include <QImage>
 #include <QRandomGenerator>
 #include <array>
 #include <vector>
@@ -156,7 +157,7 @@ enum Musica
 class Jugador; class Villano; class Objeto; class Llave; class Vehiculo; class Liana;
 class Personaje; class Proyectil;
 class QLabel; class QStackedWidget;
-class QSoundEffect; class QAudioOutput; class QPainter;
+class QSoundEffect; class QAudioOutput; class QPainter; class QVideoSink;
 class QGraphicsEllipseItem; class QGraphicsLineItem; class QGraphicsPixmapItem;
 class QGraphicsRectItem; class QGraphicsSceneMouseEvent; class QGraphicsSimpleTextItem; class QGraphicsTextItem;
 QT_BEGIN_NAMESPACE
@@ -198,6 +199,7 @@ private:
     void prepararMenu(QWidget* pantallaJuego);
     void iniciarCinematicaFinal();
     void pintarCinematicaFinal(QPaintEvent*);
+    void terminarCinematicaFinal();
     void ejecutarOpcionFinal();
     void conectarSonido(QObject* emisor);
     bool procesarTecla(QKeyEvent* evento);
@@ -215,8 +217,10 @@ private:
     int finalMenuSeleccion = 0;
     bool finalMenuConfirmacion = false;
     QTimer* finalCinematicaTimer = nullptr;
-    QElapsedTimer finalCinematicaReloj;
-    qreal finalCinematicaSegundos = 0;
+    QMediaPlayer* finalVideo = nullptr;
+    QAudioOutput* finalVideoAudio = nullptr;
+    QVideoSink* finalVideoSink = nullptr;
+    QImage finalFotograma;
 
     Jugador* jugador = nullptr;
 

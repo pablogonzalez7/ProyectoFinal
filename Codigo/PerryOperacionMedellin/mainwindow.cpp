@@ -30,6 +30,8 @@
 #include <QDebug>
 #include <QUrl>
 #include <QMediaPlayer>
+#include <QVideoSink>
+#include <QVideoFrame>
 #include <QPainterPath>
 #include <QtMath>
 #include <QLinearGradient>
@@ -117,7 +119,9 @@ MainWindow::~MainWindow()
     temporizador->stop();
     vista->removeEventFilter(this);
     if (introTimer) introTimer->stop();
+    enCinematicaFinal = false;
     if (finalCinematicaTimer) finalCinematicaTimer->stop();
+    if (finalVideo) finalVideo->stop();
 
     if (introMusica) introMusica->stop();
     if (musica) musica->stop();
@@ -767,36 +771,65 @@ void MainWindow::prepararMenu(QWidget* pantallaJuego)
     introduccion->installEventFilter(this);
     pantallas->addWidget(introduccion);
 
-    // Pantalla final: reutiliza los sprites y el laboratorio de la introduccion.
+    // Pantalla final: reproduce el MP4 y conserva el menu de victoria.
     finalCinematica = new QWidget(pantallas);
     finalCinematica->setObjectName("cinematicaFinal");
     finalCinematica->setFocusPolicy(Qt::StrongFocus);
     finalCinematica->installEventFilter(this);
     pantallas->addWidget(finalCinematica);
 
+    finalVideo = new QMediaPlayer(this);
+    finalVideoAudio = new QAudioOutput(this);
+    finalVideoAudio->setVolume(0.8f);
+    finalVideo->setAudioOutput(finalVideoAudio);
+    finalVideoSink = new QVideoSink(this);
+    finalVideo->setVideoSink(finalVideoSink);
+
+    // El temporizador solo evita quedar bloqueado si el video no carga o se detiene.
     finalCinematicaTimer = new QTimer(this);
-    finalCinematicaTimer->setInterval(33);
-    finalCinematicaTimer->setObjectName("relojCinematicaFinal");
+    finalCinematicaTimer->setSingleShot(true);
+    finalCinematicaTimer->setInterval(15000);
     connect(finalCinematicaTimer, &QTimer::timeout, this, [this]() {
-        if (!enCinematicaFinal || finalMenuVisible)
-            return;
-        finalCinematicaSegundos += finalCinematicaReloj.restart() / 1000.0;
-        if (finalCinematicaSegundos >= 8.5) {
-            finalCinematicaSegundos = 8.5;
-            finalMenuVisible = true;
-            finalCinematicaTimer->stop();
+        if (enCinematicaFinal && !finalMenuVisible) {
+            qWarning() << "El video final no avanzo durante 15 segundos.";
+            terminarCinematicaFinal();
         }
-        finalCinematica->update();
     });
-    
+    connect(finalVideoSink, &QVideoSink::videoFrameChanged, this,
+            [this](const QVideoFrame& fotograma) {
+        if (!enCinematicaFinal || finalMenuVisible || !fotograma.isValid()) return;
+        const QImage imagen = fotograma.toImage();
+        if (!imagen.isNull()) {
+            finalFotograma = imagen;
+            finalCinematica->update();
+        }
+    });
+    connect(finalVideo, &QMediaPlayer::positionChanged, this, [this](qint64 posicion) {
+        if (enCinematicaFinal && !finalMenuVisible && posicion > 0)
+            finalCinematicaTimer->start();
+    });
+    connect(finalVideo, &QMediaPlayer::mediaStatusChanged, this,
+            [this](QMediaPlayer::MediaStatus estado) {
+        if (estado == QMediaPlayer::EndOfMedia || estado == QMediaPlayer::InvalidMedia)
+            terminarCinematicaFinal();
+    });
+    connect(finalVideo, &QMediaPlayer::errorOccurred, this,
+            [this](QMediaPlayer::Error error, const QString& mensaje) {
+        if (error != QMediaPlayer::NoError) {
+            qWarning() << "Video final:" << mensaje;
+            terminarCinematicaFinal();
+        }
+    });
+
     setCentralWidget(pantallas);
     // La jerarquia de padres Qt libera ambas pantallas y sus controles.
 }
 
 void MainWindow::mostrarMenu()
 {
-    if (finalCinematicaTimer) finalCinematicaTimer->stop();
     enCinematicaFinal = false;
+    if (finalCinematicaTimer) finalCinematicaTimer->stop();
+    if (finalVideo) finalVideo->stop();
     finalMenuVisible = false;
     limpiarTeclado();
     enMenu = true;
@@ -1082,7 +1115,7 @@ void MainWindow::dibujarActor(QPainter &p,const QPixmap &s,QPointF pies,qreal al
 void MainWindow::dibujarPortal(QPainter &p,QPointF centro,qreal escala)
 {
     p.save();p.translate(centro);p.scale(escala,escala);
-    const qreal tiempoPortal = enCinematicaFinal ? finalCinematicaSegundos : introSegundos;
+    const qreal tiempoPortal = introSegundos;
     QRadialGradient luz(0,0,125);luz.setColorAt(0,QColor("#060b38"));
     luz.setColorAt(.6,QColor("#592be3"));luz.setColorAt(.84,QColor("#67ffe9"));luz.setColorAt(1,QColor(42,255,226,0));
     p.setPen(Qt::NoPen);p.setBrush(luz);p.drawEllipse(QRectF(-95,-125,190,250));
@@ -1193,11 +1226,11 @@ void MainWindow::introPaintEvent(QPaintEvent *)
     p.fillRect(QRectF(0,656,960*tramo(introSegundos,0,48),4),QColor("#42dbc5"));
 }
 
-// ===== CINEMATICA FINAL (8.5 s) =====
+// ===== CINEMATICA FINAL (MP4) =====
 
 void MainWindow::iniciarCinematicaFinal()
 {
-    if (!finalCinematica || !finalCinematicaTimer)
+    if (!finalCinematica || !finalCinematicaTimer || !finalVideo || enCinematicaFinal)
         return;
 
     temporizador->stop();
@@ -1209,16 +1242,31 @@ void MainWindow::iniciarCinematicaFinal()
     finalMenuVisible = false;
     finalMenuSeleccion = 0;
     finalMenuConfirmacion = false;
-    finalCinematicaSegundos = 0;
-    finalCinematicaReloj.start();
+    finalFotograma = QImage();
 
     detenerMusica();
+    detenerEfectos();
     setFixedSize(960, 660);
     pantallas->setCurrentWidget(finalCinematica);
     finalCinematica->setFocus();
     finalCinematica->update();
     setWindowTitle("Perry: Operacion Medellin - Regreso a casa");
     finalCinematicaTimer->start();
+    finalVideo->setSource(QUrl());
+    finalVideo->setSource(QUrl("qrc:/videos/final_perry.mp4"));
+    if (!finalMenuVisible) finalVideo->play();
+}
+
+void MainWindow::terminarCinematicaFinal()
+{
+    if (!enCinematicaFinal || finalMenuVisible) return;
+    finalMenuVisible = true;
+    finalMenuSeleccion = 0;
+    finalMenuConfirmacion = false;
+    finalCinematicaTimer->stop();
+    finalVideo->stop();
+    finalCinematica->setFocus();
+    finalCinematica->update();
 }
 
 void MainWindow::ejecutarOpcionFinal()
@@ -1247,78 +1295,24 @@ void MainWindow::pintarCinematicaFinal(QPaintEvent*)
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    if (!introLaboratorio.isNull())
-        p.drawPixmap(QRectF(0, 42, 960, 540), introLaboratorio, QRectF(introLaboratorio.rect()));
-    else
-        p.fillRect(QRectF(0, 42, 960, 540), QColor("#18323b"));
-
-    p.fillRect(QRectF(0, 42, 960, 540), QColor(3, 12, 22, 35));
-
-    const qreal t = finalCinematicaSegundos;
-    const qreal escalaPortal = 0.30 + 0.70 * suave(t, 0.0, 1.2);
-    dibujarPortal(p, QPointF(787, 278), escalaPortal);
-
-    // Sombras y personajes: se reutilizan los mismos sprites de la introduccion.
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 0, 0, 65));
-    p.drawEllipse(QRectF(520, 485, 105, 13));
-
-    const bool doctorAsombrado = t >= 2.35 && t < 7.6;
-    const qreal giroDoctor = doctorAsombrado ? qSin(t * 7.0) * 2.0 : 0.0;
-    dibujarActor(p, doctorAsombrado ? introDoctorAccion : introDoctor,
-                 QPointF(590, 492), 270, giroDoctor, 1.0, doctorAsombrado);
-
-    if (t >= 1.10) {
-        const qreal salida = suave(t, 1.10, 2.85);
-        const qreal px = 787 - 37 * salida;
-        const qreal rebote = t < 2.85
-            ? 159 * (1 - salida) + 11 * qSin(tramo(t, 1.10, 2.85) * M_PI)
-            : (t < 4.6 ? qAbs(qSin((t - 2.85) * 12.0)) * 2.0 : 0.0);
-        qreal giroPerry = t < 2.85 ? -9 * (1 - salida) : 0.0;
-        if (t >= 4.05 && t < 4.55)
-            giroPerry = 7 * qSin((t - 4.05) * M_PI / 0.5);
-        const QPixmap& spritePerry =
-            (t < 2.85 || (t >= 4.05 && t < 4.55)) ? introPerry[3] : introPerry[2];
-        p.setBrush(QColor(0, 0, 0, 60));
-        p.drawEllipse(QRectF(px - 40, 486, 80, 10));
-        dibujarActor(p, spritePerry, QPointF(px, 492 - rebote), 110, giroPerry, 0.35 + 0.65 * salida, false);
+    // Ajustar el video sin deformar su proporcion y conservar el ultimo fotograma.
+    const QRectF area(0, 42, 960, 540);
+    if (!finalFotograma.isNull()) {
+        QSizeF tamano(finalFotograma.size());
+        tamano.scale(area.size(), Qt::KeepAspectRatio);
+        const QRectF destino(area.center().x() - tamano.width() / 2,
+                             area.center().y() - tamano.height() / 2,
+                             tamano.width(), tamano.height());
+        p.drawImage(destino, finalFotograma);
+    } else if (finalMenuVisible && !introLaboratorio.isNull()) {
+        p.drawPixmap(area, introLaboratorio, QRectF(introLaboratorio.rect()));
     }
 
     QFont encabezado("Arial", 14, QFont::Bold);
     p.setFont(encabezado);
     p.setPen(QColor("#8ae8e0"));
-    p.drawText(QRectF(24, 8, 520, 25), Qt::AlignVCenter,
-               "DANVILLE  /  LABORATORIO DOOFENSHMIRTZ");
-    p.setPen(QColor("#f8e7aa"));
-    p.drawText(QRectF(535, 8, 400, 25), Qt::AlignRight | Qt::AlignVCenter,
+    p.drawText(QRectF(24, 8, 912, 25), Qt::AlignVCenter | Qt::AlignHCenter,
                "REGRESO A CASA");
-
-    const auto dibujarDialogo = [&p](const QString& mensaje) {
-        p.setPen(QPen(QColor("#42dbc5"), 2));
-        p.setBrush(QColor(5, 13, 24, 238));
-        p.drawRoundedRect(QRectF(44, 548, 872, 96), 14, 14);
-
-        QFont nombre("Arial", 15, QFont::Bold);
-        p.setFont(nombre);
-        p.setPen(QColor("#ffdc6c"));
-        p.drawText(QRectF(64, 556, 830, 20), Qt::AlignLeft, "DOOFENSHMIRTZ");
-
-        QFont texto("Arial", 18, QFont::Bold);
-        p.setFont(texto);
-        p.setPen(Qt::white);
-        p.drawText(QRectF(64, 578, 830, 58),
-                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, mensaje);
-    };
-
-    if (t >= 1.4 && t < 4.35) {
-        dibujarDialogo(QString::fromUtf8(
-            "¡¿Perry el Ornitorrinco?! ¡¿Cómo llegaste hasta aquí? "
-            "¡Se supone que ese portal solo conectaba con otra dimensión!"));
-    } else if (t >= 4.55 && t < 7.6) {
-        dibujarDialogo(QString::fromUtf8(
-            "¡Oh, no! ¡Otra vez tú! ¡Justo cuando pensaba que había terminado "
-            "con mis problemas interdimensionales!"));
-    }
 
     if (finalMenuVisible) {
         p.fillRect(QRectF(0, 42, 960, 540), QColor(0, 0, 0, 165));
