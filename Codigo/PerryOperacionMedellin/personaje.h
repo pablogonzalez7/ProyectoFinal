@@ -3,6 +3,7 @@
 
 #include <QGraphicsObject>
 #include <QGraphicsPixmapItem>
+#include "sprite.h"
 
 using namespace std;
 
@@ -31,7 +32,7 @@ protected:
     qreal velocidad;
 
 private:
-    QGraphicsPixmapItem *imagen;
+    Sprite spritePersonaje;
 };
 
 #endif // PERSONAJE_H

@@ -1,6 +1,6 @@
 #include "jugador.h"
 #include "eventossonido.h"
-#include "nivel.h"
+#include "mainwindow.h"
 #include "configuracion.h"
 #include "configuracionhacienda.h"
 
@@ -15,7 +15,7 @@
 
 using namespace std;
 
-Jugador::Jugador(const Nivel *nivelActual)
+Jugador::Jugador(const MainWindow *nivelActual)
     : Personaje(ConfiguracionCasa::rapidezJugador)
     , direccion(0, 0)
     , nivel(nivelActual)
@@ -70,7 +70,7 @@ void Jugador::cargarSprites()
     // Ultima fila de la misma hoja: poses laterales de pie y salto.
     // Se preparan una vez; no se recorta ni escala dentro de paint().
     const QRect laterales[3] = {
-        QRect(194, 916, 210, 146), QRect(467, 914, 210, 146), QRect(745, 895, 215, 160)
+        QRect(194, 916, 210, 132), QRect(467, 914, 210, 133), QRect(745, 895, 215, 140)
     };
     for (int i = 0; i < 3; ++i) {
         fotogramasLaterales[1][i] = hoja.copy(laterales[i])
@@ -79,11 +79,11 @@ void Jugador::cargarSprites()
             .transformed(QTransform().scale(-1, 1));
     }
 
-    disfrazLateral[0] = hoja.copy(QRect(750,746,208,144))
+    disfrazLateral[0] = hoja.copy(QRect(750,746,208,125))
         .scaled(QSize(56,38),Qt::KeepAspectRatio,Qt::FastTransformation);
-    disfrazLateral[1] = hoja.copy(QRect(1023,746,208,144))
+    disfrazLateral[1] = hoja.copy(QRect(1023,746,208,127))
         .scaled(QSize(56,38),Qt::KeepAspectRatio,Qt::FastTransformation);
-    patadaLateral[1] = hoja.copy(QRect(1015,895,220,168))
+    patadaLateral[1] = hoja.copy(QRect(1015,895,220,154))
         .scaled(QSize(64,44),Qt::KeepAspectRatio,Qt::FastTransformation);
     patadaLateral[0] = patadaLateral[1].transformed(QTransform().scale(-1,1));
 

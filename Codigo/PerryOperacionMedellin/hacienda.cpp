@@ -53,7 +53,8 @@ void Hacienda::establecerDificultad(Dificultad nueva)
     int indice = 0;
     for (auto *p : plataformas)
         if (auto *hip = dynamic_cast<Hipopotamo *>(p))
-            hip->configurarCiclo(nueva != Dificultad::Facil, fases[indice++]);
+            hip->configurarCiclo(nueva != Dificultad::Facil, fases[indice++],
+                                  nueva == Dificultad::Dificil ? 1.3 : 1.0);
 }
 void Hacienda::reiniciar()
 {
@@ -276,7 +277,7 @@ void Hacienda::drawBackground(QPainter *p, const QRectF &rect)
     p->setPen(QColor("#244e49"));
     // Placas claras para leer las indicaciones sobre el paisaje.
     p->fillRect(QRectF(40, 280, 245, 85), QColor(255,249,222,210));
-    p->drawText(QRectF(40, 280, 245, 85), Qt::AlignCenter, "ENTRADA A LA HACIENDA\nA/D + ESPACIO");
+    p->drawText(QRectF(40, 280, 245, 85), Qt::AlignCenter, "ENTRADA A LA HACIENDA\nA/D + W");
     p->fillRect(QRectF(990, 300, 260, 70), QColor(255,249,222,210));
     p->drawText(QRectF(990, 300, 260, 70), Qt::AlignCenter, "ORILLA SEGURA");
     p->fillRect(QRectF(2010, 300, 240, 70), QColor(255,249,222,210));

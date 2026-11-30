@@ -10,14 +10,14 @@
 
 using namespace std;
 
-class Nivel;
+class MainWindow;
 
 class Jugador : public Personaje
 {
     Q_OBJECT
 
 public:
-    explicit Jugador(const Nivel *nivelActual);
+    explicit Jugador(const MainWindow *nivelActual);
 
     void establecerDireccion(const QPointF &nuevaDireccion);
     void actualizar(qreal segundosTranscurridos) override;
@@ -81,7 +81,7 @@ private:
     bool vueloInercial = false;
 
     // Referencia al nivel; el jugador no lo elimina.
-    const Nivel *nivel;
+    const MainWindow *nivel;
 
     // Los 16 fotogramas se preparan una vez y se reutilizan al dibujar.
     array<array<QPixmap, cantidadFotogramas>, cantidadDirecciones> fotogramas;

@@ -1,6 +1,6 @@
 #include "liana.h"
 #include "configuracionhacienda.h"
-#include "recursossprites.h"
+#include "sprite.h"
 #include <QPainter>
 #include <cmath>
 using namespace std;
@@ -8,7 +8,7 @@ using namespace std;
 Liana::Liana(const QPointF &anclaje, qreal largo, qreal inicial)
     : longitud(largo), anguloInicial(inicial), angulo(inicial)
 {
-    sprite = RecursosSprites::cargar(":/imagenes/liana.png",QSize(32,qRound(longitud)));
+    sprite = Sprite::cargar(":/imagenes/liana.png",QSize(32,qRound(longitud)));
     setPos(anclaje);
     setZValue(3);
     setAcceptedMouseButtons(Qt::NoButton);

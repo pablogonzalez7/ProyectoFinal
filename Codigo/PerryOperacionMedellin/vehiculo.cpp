@@ -1,12 +1,12 @@
 #include "vehiculo.h"
-#include "recursossprites.h"
+#include "sprite.h"
 #include "configuracioncarretera.h"
 #include <QPainter>
 #include <cmath>
 using namespace std;
 Vehiculo::Vehiculo(QGraphicsItem *padre): QGraphicsItem(padre) {
-    spriteJugador = RecursosSprites::cargar(":/imagenes/carro_perry.png", QSize(48,84));
-    spriteEnemigo = RecursosSprites::cargar(":/imagenes/carro_policia.png", QSize(48,84));
+    spriteJugador = Sprite::cargar(":/imagenes/carro_perry.png", QSize(48,84));
+    spriteEnemigo = Sprite::cargar(":/imagenes/carro_policia.png", QSize(48,84));
     setAcceptedMouseButtons(Qt::NoButton); restablecer();
 }
 QRectF Vehiculo::boundingRect() const { return QRectF(0,0,48,84); }

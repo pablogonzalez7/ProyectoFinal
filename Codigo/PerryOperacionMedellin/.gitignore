@@ -1,8 +1,6 @@
-
-# Compilacion y configuracion local de Qt Creator
-/build/
-/build-nuevo/
-/.qtcreator/
+build/
+build-*/
+.qtcreator/
+CMakeLists.txt.user*
 *.user
-*.user.*
-/PerryOperacionMedellin/
+capturas*/

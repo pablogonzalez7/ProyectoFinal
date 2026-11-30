@@ -12,7 +12,7 @@ public:
     bool permiteApoyo() const override;
     void actualizar(qreal segundos) override;
     void reiniciar() override;
-    void configurarCiclo(bool aleatorio, qreal desfase);
+    void configurarCiclo(bool aleatorio, qreal desfase, qreal rapidez = 1.0);
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget *) override;
     bool estaAvisando() const;
     qreal faseActual() const;
@@ -22,6 +22,7 @@ private:
     qreal fase;
     qreal desfaseInicial = 0;
     bool cicloAleatorio = true;
+    qreal rapidezCiclo = 1.0;
 
 };
 #endif

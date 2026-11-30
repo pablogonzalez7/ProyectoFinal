@@ -19,14 +19,15 @@ void Hipopotamo::reiniciar()
     fase = cicloAleatorio ? QRandomGenerator::global()->generateDouble() * periodoHipopotamo : desfaseInicial;
     update();
 }
-void Hipopotamo::configurarCiclo(bool aleatorio, qreal desfase)
+void Hipopotamo::configurarCiclo(bool aleatorio, qreal desfase, qreal rapidez)
 {
     cicloAleatorio = aleatorio;
+    rapidezCiclo = rapidez;
     desfaseInicial = desfase;
 }
 void Hipopotamo::actualizar(qreal dt)
 {
-    fase = fmod(fase + dt, periodoHipopotamo);
+    fase = fmod(fase + dt * rapidezCiclo, periodoHipopotamo);
     update();
 }
 QRectF Hipopotamo::boundingRect() const { return QRectF(0, -26, 140, 126); }

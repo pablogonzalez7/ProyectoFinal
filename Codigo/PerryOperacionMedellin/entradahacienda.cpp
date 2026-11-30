@@ -16,7 +16,7 @@ EntradaHacienda::EntradaHacienda(QObject *padre)
       zonaGolpe(new QGraphicsRectItem(jugador))
 {
     setSceneRect(0,0,960,540);
-    paisaje=RecursosSprites::cargar(":/imagenes/panorama_hacienda.png",QSize(1620,540));
+    paisaje=RecursosSprites::cargar(":/imagenes/entrada_hacienda.png",QSize(960,540));
     suelo=RecursosSprites::cargar(":/imagenes/suelo_hacienda.png",QSize(192,120));
     addItem(jugador);
     jugador->activarModoPlataformas();
@@ -79,15 +79,19 @@ void EntradaHacienda::transformar()
     if (estado!=Disfrazado) return;
     estado=Sorpresa;
     emit sonidoSolicitado(Sonido::Camuflaje);
-    sorpresa=3;
+    sorpresa=dificultad==Dificultad::Dificil ? 0 : 3;
     jugador->establecerDisfrazEntrada(false);
-    for (int i=0; i<cantidadGuardias; ++i) guardias[i]->cambiarEstado(GuardiaEntrada::Sorprendido);
+    for (int i=0; i<cantidadGuardias; ++i) {
+        guardias[i]->cambiarEstado(sorpresa>0 ? GuardiaEntrada::Sorprendido : GuardiaEntrada::Atacando);
+        if (sorpresa<=0) esperaDisparo[i]=0;
+    }
+    if (sorpresa<=0) estado=Combate;
     publicarInformacion();
 }
 void EntradaHacienda::golpear()
 {
     if (estado==Despejada) {
-        if (jugador->x()<830 || !jugador->estaEnSuelo()) return;
+        if (jugador->x()<455 || jugador->x()>700 || !jugador->estaEnSuelo()) return;
         estado=Completada;
         establecerDireccion(0);
         emit controlesLiberados();
@@ -128,7 +132,7 @@ void EntradaHacienda::actualizarGolpe()
 void EntradaHacienda::disparar(GuardiaEntrada *guardia)
 {
     const int direccion=guardia->miraIzquierda() ? -1 : 1;
-    const QPointF origen=guardia->pos()+QPointF(direccion<0 ? -7 : 39,34);
+    const QPointF origen=guardia->pos()+QPointF(direccion<0 ? -7 : 31,25);
     for (auto *bala : balas) {
         if (bala->estaActivo()) continue;
         bala->setRotation(direccion>0 ? 90 : -90);
@@ -211,7 +215,7 @@ QString EntradaHacienda::informacionActual() const
     if (estado==Disfrazado) consejo="Acercate sin sombrero. C: transformarte y sorprenderlos una sola vez.";
     else if (estado==Sorpresa) consejo=QString("Sorprendidos: %1 s. Salta y pulsa Enter para dar una patada en la cabeza.").arg(sorpresa,0,'f',1);
     else if (estado==Combate) consejo="Esquiva los disparos saltando. Enter en el aire: patada a la cabeza; en el cuerpo no los vence.";
-    else if (estado==Despejada) consejo="Escoltas inconscientes. Acercate al porton de la derecha y pulsa Enter.";
+    else if (estado==Despejada) consejo="Escoltas inconscientes. Acercate al arco y pulsa Enter.";
     else if (estado==Derrota) consejo="Sin corazones. Volviendo al inicio de la hacienda...";
     else consejo="Entrada superada. Entrando al combate contra Popeye...";
     int vencidos=0;
@@ -225,15 +229,12 @@ void EntradaHacienda::publicarInformacion()
 }
 void EntradaHacienda::drawBackground(QPainter *p,const QRectF &)
 {
-    p->drawPixmap(QRectF(0,0,960,540),paisaje,QRectF(660,0,960,540));
-    p->drawTiledPixmap(QRectF(0,420,960,120),suelo);
+    // El suelo visible del PNG se alinea con el suelo fisico y=420.
+    p->drawPixmap(QRectF(0,-30,960,550),paisaje,QRectF(paisaje.rect()));
+    p->drawTiledPixmap(QRectF(0,520,960,20),suelo);
     const bool abierta=estado==Despejada || estado==Completada;
-    p->fillRect(QRectF(870,270,75,150),QColor("#263d35"));
-    p->setPen(QPen(abierta ? QColor("#a9efc4") : QColor("#b7b6a3"),5));
-    p->drawRect(QRectF(870,270,75,150));
-    if (!abierta) for (int x=880;x<945;x+=15) p->drawLine(x,275,x,420);
-    p->fillRect(QRectF(655,225,290,35),QColor(255,249,222,225));
-    p->setPen(QColor("#244e49"));
     p->setFont(QFont("Arial",12,QFont::Bold));
-    p->drawText(QRectF(655,225,290,35),Qt::AlignCenter,abierta ? "ENTRADA LIBRE - Enter" : "ENTRADA VIGILADA");
+    p->setPen(QColor("#244e49"));
+    p->fillRect(QRectF(455,365,250,26),QColor(255,249,222,225));
+    p->drawText(QRectF(455,365,250,26),Qt::AlignCenter,abierta ? "ENTRADA LIBRE - Enter" : "ENTRADA VIGILADA");
 }
