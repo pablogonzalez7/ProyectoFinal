@@ -1,7 +1,6 @@
 // ===== Villano =====
 #include "villano.h"
 #include "sprite.h"
-#include "configuracion.h"
 #include "jugador.h"
 #include "mainwindow.h"
 

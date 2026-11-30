@@ -12,12 +12,147 @@
 #include <QRandomGenerator>
 #include <array>
 #include <vector>
-#include "configuracion.h"
-#include "configuracioncarretera.h"
-#include "dificultad.h"
-#include "memoriacombate.h"
-#include "eventossonido.h"
+#include <QtGlobal>
+#include "proyectil.h"
 using namespace std;
+
+// Configuracion y tipos compartidos del juego, integrados en MainWindow.h.
+// Valores de la casa que se pueden ajustar durante las pruebas de dificultad.
+namespace ConfiguracionCasa {
+constexpr int ancho = 1440;
+constexpr int alto = 800;
+constexpr int anchoVista = 960;
+constexpr int altoVista = 540;
+constexpr int tamanoCelda = 40;
+constexpr int columnas = ancho / tamanoCelda;
+constexpr int filas = (alto + tamanoCelda - 1) / tamanoCelda;
+constexpr int totalCeldas = columnas * filas;
+constexpr qreal rapidezJugador = 220.0;
+constexpr qreal rapidezCamuflado = 130.0;
+constexpr qreal duracionCamuflaje = 4.0;
+constexpr qreal rapidezPatrulla = 82.0;
+constexpr qreal rapidezPersecucion = 170.0;
+constexpr qreal factorAlarma = 1.25;
+constexpr qreal radioVision = 170.0;
+constexpr qreal pausaPatrulla = 1.1;
+constexpr qreal tiempoRecogerLlave = 1.2;
+constexpr qreal semianguloVision = 50.0;
+constexpr qreal periodoPercepcion = 0.10;
+constexpr qreal duracionBusqueda = 1.5;
+constexpr qreal duracionAlarma = 30.0;
+constexpr qreal demoraReinicio = 1.5;
+}
+
+namespace ConfiguracionCarretera {
+constexpr qreal pixelesPorMetro=10.0;
+constexpr qreal masa=1000.0; // kg
+constexpr qreal gravedad=9.81;
+constexpr qreal fuerzaMotor=6000.0; // N: modelo simplificado de traccion constante
+constexpr qreal rozamientoSeco=0.02;
+constexpr qreal rozamientoLodo=1.5; // Resistencia efectiva ajustada para el juego
+constexpr qreal velocidadMaxima=28.0; // m/s
+constexpr qreal velocidadMinima=6.0; // Limite jugable para no quedar inmovil en lodo
+constexpr qreal longitudRecorrido=1200.0;
+constexpr qreal velocidadPerseguidor=24.0;
+constexpr qreal separacionInicial=35.0;
+constexpr qreal separacionMaxima=60.0;
+constexpr qreal duracionEscudo=1.0;
+constexpr qreal recargaEscudo=7.0; // Desde activacion: 1 s activo y 6 s de espera.
+constexpr qreal intervaloDisparo=2.0;
+constexpr qreal avisoDisparo=0.55;
+constexpr int cantidadProyectiles=12;
+constexpr int cantidadObstaculos=6;
+constexpr qreal separacion=340.0;
+}
+
+namespace ConfiguracionHacienda {
+// Un metro corresponde a 100 pixeles. Valores ajustados para el salto jugable.
+constexpr qreal pixelesPorMetro = 100.0;
+constexpr qreal rapidezJugador = 250.0; // px/s = 2.5 m/s
+constexpr qreal gravedad = 1400.0; // px/s^2 = 14 m/s^2
+constexpr qreal impulsoSalto = 540.0; // px/s = 5.4 m/s
+constexpr qreal pasoMaximo = 1.0 / 120.0;
+constexpr qreal anchoMapa = 4480.0;
+constexpr qreal alturaAgua = 465.0;
+constexpr qreal radioAgarre = 45.0;
+constexpr qreal pausaReagarre = 0.5;
+constexpr qreal longitudLiana = 260.0;
+constexpr qreal amplitudLiana = 0.85; // radianes
+constexpr int vidasIniciales = 3;
+constexpr qreal periodoHipopotamo = 8.5;
+constexpr qreal inicioAviso = 4.5;
+constexpr qreal inicioInmersion = 5.5;
+constexpr qreal inicioSalida = 8.0;
+}
+
+enum class Dificultad
+{
+    Facil,
+    Normal,
+    Dificil
+};
+struct PerfilGuardia
+{
+    qreal radio = ConfiguracionCasa::radioVision;
+    qreal semiangulo = ConfiguracionCasa::semianguloVision;
+    bool investiga = true;
+    bool comparteAvisos = false;
+    bool revisaSectores = false;
+};
+inline PerfilGuardia perfilGuardia(Dificultad dificultad)
+{
+    PerfilGuardia perfil;
+    if (dificultad == Dificultad::Facil)
+    {
+        perfil.radio = 150;
+        perfil.semiangulo = 40;
+        perfil.investiga = false;
+    }
+    else if (dificultad == Dificultad::Dificil)
+    {
+        perfil.radio = 200;
+        perfil.semiangulo = 60;
+        perfil.comparteAvisos = true;
+        perfil.revisaSectores = true;
+    }
+    return perfil;
+}
+inline const char* nombreDificultad(Dificultad dificultad)
+{
+    if (dificultad == Dificultad::Facil)
+        return "Facil";
+    if (dificultad == Dificultad::Dificil)
+        return "Dificil";
+    return "Normal";
+}
+
+// Identificadores para comunicar escenas y sonido mediante senales Qt.
+namespace Sonido
+{
+enum Evento
+{
+    Llave,
+    Alarma,
+    Disparo,
+    Impacto,
+    Escudo,
+    Victoria,
+    Derrota,
+    Salto,
+    Camuflaje,
+    Total
+};
+enum Musica
+{
+    Sigilo,
+    Accion,
+    Perry,
+    Popeye,
+    VictoriaPopeye,
+    TotalPistas
+};
+}
+
 class Jugador; class Villano; class Objeto; class Llave; class Vehiculo; class Liana;
 class Personaje; class Proyectil;
 class QLabel; class QStackedWidget;
@@ -61,6 +196,9 @@ private slots:
 private:
     void prepararVentana();
     void prepararMenu(QWidget* pantallaJuego);
+    void iniciarCinematicaFinal();
+    void pintarCinematicaFinal(QPaintEvent*);
+    void ejecutarOpcionFinal();
     void conectarSonido(QObject* emisor);
     bool procesarTecla(QKeyEvent* evento);
     void actualizarTitulo();
@@ -72,6 +210,13 @@ private:
     int menuSeleccion=1;
     bool menuConfirmacion=false;
     bool enMenu = true;
+    bool enCinematicaFinal = false;
+    bool finalMenuVisible = false;
+    int finalMenuSeleccion = 0;
+    bool finalMenuConfirmacion = false;
+    QTimer* finalCinematicaTimer = nullptr;
+    QElapsedTimer finalCinematicaReloj;
+    qreal finalCinematicaSegundos = 0;
 
     Jugador* jugador = nullptr;
 
@@ -94,7 +239,7 @@ private:
     QGraphicsScene *escena = nullptr, *carretera = nullptr, *hacienda = nullptr,
         *entrada = nullptr, *arena = nullptr, *desenlace = nullptr;
     QGraphicsView *vista = nullptr;
-    QWidget *introduccion = nullptr, *menu = nullptr;
+    QWidget *introduccion = nullptr, *menu = nullptr, *finalCinematica = nullptr;
     QLabel *hud = nullptr;
     bool pausaUsuario=false, instruccionesActivas=false;
     QString firmaHUD, motivoDerrotaCasa;

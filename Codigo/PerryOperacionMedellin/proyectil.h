@@ -3,7 +3,32 @@
 #include <QGraphicsItem>
 #include <QPixmap>
 #include <QPointF>
-#include "memoriacombate.h"
+
+// Tipos de ataque, resultado y experiencia de un proyectil.
+enum TipoAtaque
+{
+    Directo,
+    Superior,
+    Inferior,
+    Oscilatorio
+};
+enum ResultadoAtaque
+{
+    Fallo,
+    Acierto,
+    Bloqueado
+};
+struct ExperienciaDisparo
+{
+    int identificador = 0;
+    TipoAtaque tipo = Directo;
+    int distancia = 0; // 0 cercana, 1 media, 2 lejana.
+    QPointF posicionInicial;
+    int respuesta = 0; // -1 subio, 0 se mantuvo, 1 bajo.
+    bool observada = false;
+    ResultadoAtaque resultado = Fallo;
+};
+
 class Proyectil : public QGraphicsItem {
 public:
     explicit Proyectil(QGraphicsItem *padre=nullptr, bool combate=false);

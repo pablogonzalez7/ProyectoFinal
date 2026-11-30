@@ -22,8 +22,6 @@ qt_add_executable(PerryOperacionMedellin
     objeto.h objeto.cpp
     proyectil.h proyectil.cpp
     mainwindow.ui
-    configuracion.h configuracioncarretera.h configuracionhacienda.h
-    dificultad.h eventossonido.h memoriacombate.h
 )
 
 target_link_libraries(PerryOperacionMedellin

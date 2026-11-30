@@ -1,6 +1,6 @@
 #include "vehiculo.h"
+#include "mainwindow.h"
 #include "sprite.h"
-#include "configuracioncarretera.h"
 #include <QPainter>
 #include <cmath>
 using namespace std;

@@ -2,7 +2,7 @@
 #define JUGADOR_H
 
 #include "personaje.h"
-#include "dificultad.h"
+
 
 #include <QPixmap>
 #include <QPointF>
@@ -11,6 +11,7 @@
 using namespace std;
 
 class MainWindow;
+enum class Dificultad;
 
 class Jugador : public Personaje
 {

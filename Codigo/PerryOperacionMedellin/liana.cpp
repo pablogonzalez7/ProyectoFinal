@@ -1,5 +1,5 @@
 #include "liana.h"
-#include "configuracionhacienda.h"
+#include "mainwindow.h"
 #include "sprite.h"
 #include <QPainter>
 #include <cmath>

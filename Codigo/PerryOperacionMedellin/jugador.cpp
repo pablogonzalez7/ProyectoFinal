@@ -1,8 +1,5 @@
 #include "jugador.h"
-#include "eventossonido.h"
 #include "mainwindow.h"
-#include "configuracion.h"
-#include "configuracionhacienda.h"
 
 #include <QDebug>
 #include <QPainter>

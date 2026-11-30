@@ -1,6 +1,6 @@
 #include "objeto.h"
+#include "mainwindow.h"
 #include "sprite.h"
-#include "configuracionhacienda.h"
 #include <QPainter>
 #include <QPixmapCache>
 #include <stdexcept>

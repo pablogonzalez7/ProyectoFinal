@@ -1,7 +1,8 @@
 #ifndef VILLANO_H
 #define VILLANO_H
-#include "dificultad.h"
-#include "memoriacombate.h"
+#include "mainwindow.h"
+#include "proyectil.h"
+#include <deque>
 #include "personaje.h"
 #include <QList>
 #include <QPixmap>
@@ -11,6 +12,24 @@
 #include <utility>
 #include <vector>
 using namespace std;
+
+// Memoria y decision del agente inteligente.
+struct MemoriaCombate
+{
+    array<array<int, 3>, 3> intentos { };
+    array<array<int, 3>, 3> aciertos { };
+    deque<int> evasiones; // Como maximo cinco observaciones.
+    deque<bool> ultimosAciertos; // Como maximo cinco resultados validos.
+    deque<int> identificadores; // Evita contabilizar dos veces un disparo.
+    int bloqueados = 0;
+    int experiencias = 0;
+};
+struct DecisionPopeye
+{
+    int destino = -1;
+    TipoAtaque ataque = Directo;
+};
+
 class Jugador;
 class MainWindow;
 class QGraphicsPathItem;

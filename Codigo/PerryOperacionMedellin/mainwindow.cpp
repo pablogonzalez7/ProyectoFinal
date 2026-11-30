@@ -12,9 +12,7 @@
 #include "mainwindow.h"
 #include "villano.h"
 #include "ui_mainwindow.h"
-#include "configuracion.h"
 #include "jugador.h"
-#include "dificultad.h"
 #include <QStackedWidget>
 #include <QEvent>
 #include <QFont>
@@ -35,7 +33,6 @@
 #include <QPainterPath>
 #include <QtMath>
 #include <QLinearGradient>
-#include "eventossonido.h"
 #include <QBrush>
 #include <QColor>
 #include <QGraphicsRectItem>
@@ -49,7 +46,6 @@
 #include <QGraphicsEllipseItem>
 #include <QImage>
 #include <QGraphicsLineItem>
-#include "configuracionhacienda.h"
 #include <QGraphicsTextItem>
 #include <QGuiApplication>
 #include <QPolygonF>
@@ -121,6 +117,7 @@ MainWindow::~MainWindow()
     temporizador->stop();
     vista->removeEventFilter(this);
     if (introTimer) introTimer->stop();
+    if (finalCinematicaTimer) finalCinematicaTimer->stop();
 
     if (introMusica) introMusica->stop();
     if (musica) musica->stop();
@@ -145,6 +142,40 @@ bool MainWindow::eventFilter(QObject* objeto, QEvent* evento)
         if (evento->type()==QEvent::Paint) { introPaintEvent(static_cast<QPaintEvent*>(evento)); return true; }
         if (evento->type()==QEvent::KeyPress) { introKeyPressEvent(static_cast<QKeyEvent*>(evento)); return true; }
         if (evento->type()==QEvent::KeyRelease) { introKeyReleaseEvent(static_cast<QKeyEvent*>(evento)); return true; }
+    }
+    if (objeto == finalCinematica && finalCinematica) {
+        if (evento->type() == QEvent::Paint) {
+            pintarCinematicaFinal(static_cast<QPaintEvent*>(evento));
+            return true;
+        }
+        if (evento->type() == QEvent::KeyPress) {
+            auto* tecla = static_cast<QKeyEvent*>(evento);
+            if (!tecla->isAutoRepeat() && finalMenuVisible) {
+                if (tecla->key() == Qt::Key_Up || tecla->key() == Qt::Key_Down) {
+                    finalMenuSeleccion = qBound(0, finalMenuSeleccion +
+                        (tecla->key() == Qt::Key_Up ? -1 : 1), 1);
+                    finalCinematica->update();
+                } else if (tecla->key() == Qt::Key_Return || tecla->key() == Qt::Key_Enter) {
+                    finalMenuConfirmacion = true;
+                }
+            }
+            return true;
+        }
+        if (evento->type() == QEvent::KeyRelease) {
+            auto* tecla = static_cast<QKeyEvent*>(evento);
+            if (!tecla->isAutoRepeat() && finalMenuVisible && finalMenuConfirmacion &&
+                (tecla->key() == Qt::Key_Return || tecla->key() == Qt::Key_Enter)) {
+                finalMenuConfirmacion = false;
+                ejecutarOpcionFinal();
+            }
+            return true;
+        }
+        if (evento->type() == QEvent::FocusOut) finalMenuConfirmacion = false;
+        if (evento->type() == QEvent::MouseButtonPress ||
+            evento->type() == QEvent::MouseButtonRelease ||
+            evento->type() == QEvent::MouseButtonDblClick ||
+            evento->type() == QEvent::Wheel)
+            return true;
     }
     if (objeto == menu && menu) {
         if (evento->type()==QEvent::Paint) { menuPaintEvent(static_cast<QPaintEvent*>(evento)); return true; }
@@ -230,7 +261,7 @@ void MainWindow::keyReleaseEvent(QKeyEvent* evento)
 
 bool MainWindow::procesarTecla(QKeyEvent* evento)
 {
-    if (enMenu) return true;
+    if (enMenu || enCinematicaFinal) return true;
     // Una pulsacion larga no debe activar varias veces salto o camuflaje.
     if (evento->isAutoRepeat())
         return true;
@@ -445,12 +476,13 @@ void MainWindow::actualizarDireccion()
 
 void MainWindow::moverFigura()
 {
-    if (enMenu || pausaUsuario || instruccionesActivas) return;
+    if (enMenu || enCinematicaFinal || pausaUsuario || instruccionesActivas) return;
     // Se mide el tiempo real: la rapidez no depende de cuantos timeout lleguen.
     const qreal segundos = tiempo.restart() / 1000.0;
     if (enDesenlace)
     {
         finalActualizar(segundos);
+        if (enCinematicaFinal) return;
     }
     else if (enArena)
     {
@@ -734,6 +766,28 @@ void MainWindow::prepararMenu(QWidget* pantallaJuego)
     iniciarIntro();
     introduccion->installEventFilter(this);
     pantallas->addWidget(introduccion);
+
+    // Pantalla final: reutiliza los sprites y el laboratorio de la introduccion.
+    finalCinematica = new QWidget(pantallas);
+    finalCinematica->setObjectName("cinematicaFinal");
+    finalCinematica->setFocusPolicy(Qt::StrongFocus);
+    finalCinematica->installEventFilter(this);
+    pantallas->addWidget(finalCinematica);
+
+    finalCinematicaTimer = new QTimer(this);
+    finalCinematicaTimer->setInterval(33);
+    finalCinematicaTimer->setObjectName("relojCinematicaFinal");
+    connect(finalCinematicaTimer, &QTimer::timeout, this, [this]() {
+        if (!enCinematicaFinal || finalMenuVisible)
+            return;
+        finalCinematicaSegundos += finalCinematicaReloj.restart() / 1000.0;
+        if (finalCinematicaSegundos >= 8.5) {
+            finalCinematicaSegundos = 8.5;
+            finalMenuVisible = true;
+            finalCinematicaTimer->stop();
+        }
+        finalCinematica->update();
+    });
     
     setCentralWidget(pantallas);
     // La jerarquia de padres Qt libera ambas pantallas y sus controles.
@@ -741,6 +795,9 @@ void MainWindow::prepararMenu(QWidget* pantallaJuego)
 
 void MainWindow::mostrarMenu()
 {
+    if (finalCinematicaTimer) finalCinematicaTimer->stop();
+    enCinematicaFinal = false;
+    finalMenuVisible = false;
     limpiarTeclado();
     enMenu = true;
     pausaUsuario=false; instruccionesActivas=false;
@@ -1025,12 +1082,13 @@ void MainWindow::dibujarActor(QPainter &p,const QPixmap &s,QPointF pies,qreal al
 void MainWindow::dibujarPortal(QPainter &p,QPointF centro,qreal escala)
 {
     p.save();p.translate(centro);p.scale(escala,escala);
+    const qreal tiempoPortal = enCinematicaFinal ? finalCinematicaSegundos : introSegundos;
     QRadialGradient luz(0,0,125);luz.setColorAt(0,QColor("#060b38"));
     luz.setColorAt(.6,QColor("#592be3"));luz.setColorAt(.84,QColor("#67ffe9"));luz.setColorAt(1,QColor(42,255,226,0));
     p.setPen(Qt::NoPen);p.setBrush(luz);p.drawEllipse(QRectF(-95,-125,190,250));
     for(int i=0;i<6;++i){p.setPen(QPen(QColor(140,255,244,190-i*20),2+i%2));
-        p.drawArc(QRectF(-75+i*8,-108+i*12,150-i*16,216-i*24),int(introSegundos*150+i*55)*16,235*16);}
-    for(int i=0;i<18;++i){qreal a=i*2*M_PI/18+introSegundos*2;
+        p.drawArc(QRectF(-75+i*8,-108+i*12,150-i*16,216-i*24),int(tiempoPortal*150+i*55)*16,235*16);}
+    for(int i=0;i<18;++i){qreal a=i*2*M_PI/18+tiempoPortal*2;
         p.setBrush(QColor("#b6fff0"));p.drawEllipse(QPointF(qCos(a)*84,qSin(a)*118),2.5,2.5);}
     p.restore();
 }
@@ -1134,6 +1192,168 @@ void MainWindow::introPaintEvent(QPaintEvent *)
     if(negro>0)p.fillRect(QRectF(0,0,960,660),QColor(0,0,0,int(negro*255)));
     p.fillRect(QRectF(0,656,960*tramo(introSegundos,0,48),4),QColor("#42dbc5"));
 }
+
+// ===== CINEMATICA FINAL (8.5 s) =====
+
+void MainWindow::iniciarCinematicaFinal()
+{
+    if (!finalCinematica || !finalCinematicaTimer)
+        return;
+
+    temporizador->stop();
+    limpiarTeclado();
+    pausaUsuario = false;
+    instruccionesActivas = false;
+    enMenu = false;
+    enCinematicaFinal = true;
+    finalMenuVisible = false;
+    finalMenuSeleccion = 0;
+    finalMenuConfirmacion = false;
+    finalCinematicaSegundos = 0;
+    finalCinematicaReloj.start();
+
+    detenerMusica();
+    setFixedSize(960, 660);
+    pantallas->setCurrentWidget(finalCinematica);
+    finalCinematica->setFocus();
+    finalCinematica->update();
+    setWindowTitle("Perry: Operacion Medellin - Regreso a casa");
+    finalCinematicaTimer->start();
+}
+
+void MainWindow::ejecutarOpcionFinal()
+{
+    if (!enCinematicaFinal || !finalMenuVisible)
+        return;
+
+    if (finalMenuSeleccion == 0) {
+        if (finalCinematicaTimer)
+            finalCinematicaTimer->stop();
+        enCinematicaFinal = false;
+        mostrarMenu();
+    } else {
+        qApp->quit();
+    }
+}
+
+void MainWindow::pintarCinematicaFinal(QPaintEvent*)
+{
+    if (!finalCinematica)
+        return;
+
+    QPainter p(finalCinematica);
+    p.fillRect(finalCinematica->rect(), QColor("#060d18"));
+    p.scale(finalCinematica->width() / 960.0, finalCinematica->height() / 660.0);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    if (!introLaboratorio.isNull())
+        p.drawPixmap(QRectF(0, 42, 960, 540), introLaboratorio, QRectF(introLaboratorio.rect()));
+    else
+        p.fillRect(QRectF(0, 42, 960, 540), QColor("#18323b"));
+
+    p.fillRect(QRectF(0, 42, 960, 540), QColor(3, 12, 22, 35));
+
+    const qreal t = finalCinematicaSegundos;
+    const qreal escalaPortal = 0.30 + 0.70 * suave(t, 0.0, 1.2);
+    dibujarPortal(p, QPointF(787, 278), escalaPortal);
+
+    // Sombras y personajes: se reutilizan los mismos sprites de la introduccion.
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 65));
+    p.drawEllipse(QRectF(520, 485, 105, 13));
+
+    const bool doctorAsombrado = t >= 2.35 && t < 7.6;
+    const qreal giroDoctor = doctorAsombrado ? qSin(t * 7.0) * 2.0 : 0.0;
+    dibujarActor(p, doctorAsombrado ? introDoctorAccion : introDoctor,
+                 QPointF(590, 492), 270, giroDoctor, 1.0, doctorAsombrado);
+
+    if (t >= 1.10) {
+        const qreal salida = suave(t, 1.10, 2.85);
+        const qreal px = 787 - 37 * salida;
+        const qreal rebote = t < 2.85
+            ? 159 * (1 - salida) + 11 * qSin(tramo(t, 1.10, 2.85) * M_PI)
+            : (t < 4.6 ? qAbs(qSin((t - 2.85) * 12.0)) * 2.0 : 0.0);
+        qreal giroPerry = t < 2.85 ? -9 * (1 - salida) : 0.0;
+        if (t >= 4.05 && t < 4.55)
+            giroPerry = 7 * qSin((t - 4.05) * M_PI / 0.5);
+        const QPixmap& spritePerry =
+            (t < 2.85 || (t >= 4.05 && t < 4.55)) ? introPerry[3] : introPerry[2];
+        p.setBrush(QColor(0, 0, 0, 60));
+        p.drawEllipse(QRectF(px - 40, 486, 80, 10));
+        dibujarActor(p, spritePerry, QPointF(px, 492 - rebote), 110, giroPerry, 0.35 + 0.65 * salida, false);
+    }
+
+    QFont encabezado("Arial", 14, QFont::Bold);
+    p.setFont(encabezado);
+    p.setPen(QColor("#8ae8e0"));
+    p.drawText(QRectF(24, 8, 520, 25), Qt::AlignVCenter,
+               "DANVILLE  /  LABORATORIO DOOFENSHMIRTZ");
+    p.setPen(QColor("#f8e7aa"));
+    p.drawText(QRectF(535, 8, 400, 25), Qt::AlignRight | Qt::AlignVCenter,
+               "REGRESO A CASA");
+
+    const auto dibujarDialogo = [&p](const QString& mensaje) {
+        p.setPen(QPen(QColor("#42dbc5"), 2));
+        p.setBrush(QColor(5, 13, 24, 238));
+        p.drawRoundedRect(QRectF(44, 548, 872, 96), 14, 14);
+
+        QFont nombre("Arial", 15, QFont::Bold);
+        p.setFont(nombre);
+        p.setPen(QColor("#ffdc6c"));
+        p.drawText(QRectF(64, 556, 830, 20), Qt::AlignLeft, "DOOFENSHMIRTZ");
+
+        QFont texto("Arial", 18, QFont::Bold);
+        p.setFont(texto);
+        p.setPen(Qt::white);
+        p.drawText(QRectF(64, 578, 830, 58),
+                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, mensaje);
+    };
+
+    if (t >= 1.4 && t < 4.35) {
+        dibujarDialogo(QString::fromUtf8(
+            "¡¿Perry el Ornitorrinco?! ¡¿Cómo llegaste hasta aquí? "
+            "¡Se supone que ese portal solo conectaba con otra dimensión!"));
+    } else if (t >= 4.55 && t < 7.6) {
+        dibujarDialogo(QString::fromUtf8(
+            "¡Oh, no! ¡Otra vez tú! ¡Justo cuando pensaba que había terminado "
+            "con mis problemas interdimensionales!"));
+    }
+
+    if (finalMenuVisible) {
+        p.fillRect(QRectF(0, 42, 960, 540), QColor(0, 0, 0, 165));
+        p.setPen(QPen(QColor("#4cc9c9"), 2));
+        p.setBrush(QColor(15, 28, 37, 245));
+        p.drawRoundedRect(QRectF(205, 170, 550, 365), 24, 24);
+
+        QFont titulo("Arial", 31, QFont::Black);
+        p.setFont(titulo);
+        p.setPen(QColor("#ffdf72"));
+        p.drawText(QRectF(235, 205, 490, 55), Qt::AlignCenter, "¡MISIÓN COMPLETADA!");
+
+        const QString opciones[] = {"VOLVER A JUGAR", "SALIR DEL JUEGO"};
+        for (int i = 0; i < 2; ++i) {
+            const bool seleccionado = i == finalMenuSeleccion;
+            const QRectF boton(270, 290 + i * 82, 420, 68);
+            p.setPen(QPen(seleccionado ? QColor("#fff5ba") : QColor("#3b899a"),
+                          seleccionado ? 3 : 2));
+            p.setBrush(seleccionado ? QColor("#ffd447") : QColor("#174b61"));
+            p.drawRoundedRect(boton, 15, 15);
+
+            QFont opcion("Arial", 23, QFont::Bold);
+            p.setFont(opcion);
+            p.setPen(seleccionado ? QColor("#102e42") : QColor(Qt::white));
+            p.drawText(boton, Qt::AlignCenter, opciones[i]);
+        }
+
+        QFont ayuda("Arial", 17, QFont::Bold);
+        p.setFont(ayuda);
+        p.setPen(QColor("#d4fff1"));
+        p.drawText(QRectF(245, 475, 470, 35), Qt::AlignCenter,
+                   "↑  ↓  ELEGIR     •     ENTER  CONFIRMAR");
+    }
+}
+
 
 // ===== Menu =====
 
@@ -3144,6 +3364,7 @@ void MainWindow::terminar()
     actualizarPanel();
     finalPublicarInformacion();
     emit controlesLiberados();
+    iniciarCinematicaFinal();
 
 }
 void MainWindow::finalActualizarPaso(qreal dt)
